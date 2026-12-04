@@ -1,123 +1,26 @@
-/* iNaturalist Custom Feed – styles for the injected tabs. Prefixed icf- to avoid clashes. */
+/*
+ * iNaturalist Custom Feed.
+ * Feed items reuse iNaturalist's own dashboard markup and classes, so the
+ * site's stylesheets style them. Only the extension's toolbar and tab buttons
+ * need anything here.
+ */
 
+/* Let the longer tab row wrap instead of overflowing on narrow screens. */
 .dashboard_tab_row .btn-group { display: inline-flex; flex-wrap: wrap; }
 .dashboard_tab_row .btn-group > .icf-tab { float: none; }
-.dashboard_tab_row .btn-group > .icf-tab:first-of-type { border-left: 3px solid #74ac00; }
 
-.icf-pane { padding-top: 4px; }
-
-.icf-toolbar {
+.icf-toolbar .panel-body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  margin: 0 0 14px;
 }
-.icf-blurb { margin: 0; color: #666; font-size: 13px; flex: 1 1 260px; }
-.icf-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.icf-toggle { margin: 0 4px 0 0; font-weight: normal; font-size: 13px; cursor: pointer; user-select: none; }
-.icf-toggle input { margin: 0 2px 0 0; vertical-align: -2px; }
+.icf-blurb { margin: 0; flex: 1 1 260px; }
+.icf-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.icf-actions .checkbox-inline { padding-top: 0; margin-right: 4px; }
 
-.icf-list { list-style: none; margin: 0; padding: 0; }
+.icf-new { margin-left: 6px; vertical-align: middle; }
 
-.icf-item {
-  display: flex;
-  gap: 14px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
-  background: #fff;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-.icf-item.icf-unread { border-left: 4px solid #74ac00; padding-left: 11px; background: #fbfdf6; }
-.icf-item.icf-is-mention { }
-
-.icf-thumb {
-  flex: 0 0 84px;
-  width: 84px;
-  height: 84px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: #eee;
-  display: block;
-}
-.icf-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.icf-thumb-blank {
-  display: flex; align-items: center; justify-content: center; height: 100%;
-  font-size: 11px; color: #999; text-align: center; padding: 4px;
-}
-
-.icf-main { flex: 1 1 auto; min-width: 0; }
-
-.icf-head { display: flex; align-items: flex-start; gap: 8px; }
-.icf-avatar {
-  flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; object-fit: cover; margin-top: 1px;
-}
-.icf-avatar-blank {
-  display: inline-flex; align-items: center; justify-content: center;
-  background: #ccc; color: #fff; font-size: 13px; font-weight: bold;
-}
-.icf-headline { flex: 1 1 auto; min-width: 0; font-size: 15px; line-height: 1.4; color: #333; }
-.icf-actor { font-weight: 600; }
-.icf-date {
-  flex: 0 0 auto; color: #888; font-size: 12px; white-space: nowrap; margin-top: 2px;
-}
-.icf-date:hover { color: #555; }
-.icf-dot {
-  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-  background: #74ac00; margin-right: 6px; vertical-align: 1px;
-}
-
-.icf-badge {
-  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 10px;
-  font-size: 11px; font-weight: 600; line-height: 1.5; vertical-align: 1px; white-space: nowrap;
-}
-.icf-badge-mention { background: #e8f1fb; color: #2a6bb3; }
-.icf-badge-mine { background: #eef5dc; color: #4b7000; }
-
-.icf-ident {
-  margin: 8px 0 0; padding: 6px 10px; background: #f6f6f6; border-radius: 3px;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14px;
-}
-.icf-ident-icon {
-  font-size: 10px; font-weight: bold; color: #fff; background: #74ac00;
-  border-radius: 3px; padding: 1px 4px; letter-spacing: 0.5px;
-}
-.icf-withdrawn .icf-taxon { text-decoration: line-through; opacity: 0.7; }
-.icf-common { font-weight: 600; }
-.icf-paren, .icf-sci { color: #555; }
-.icf-cat {
-  font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px;
-  color: #777; border: 1px solid #ccc; border-radius: 3px; padding: 0 4px;
-}
-.icf-cat-maverick { color: #b33; border-color: #e3b3b3; }
-.icf-cat-improving { color: #4b7000; border-color: #c8dc9b; }
-
-.icf-body {
-  margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: #222;
-  white-space: pre-wrap; overflow-wrap: anywhere;
-  max-height: 18em; overflow: auto;
-}
-
-.icf-obsline { margin-top: 8px; font-size: 12px; color: #777; }
-.icf-obsline a { color: #555; }
-.icf-obsline .icf-common { font-weight: normal; }
-.icf-place { color: #999; }
-.icf-muted { color: #aaa; font-style: italic; }
-
-.icf-status { padding: 12px 0; color: #777; text-align: center; }
-.icf-status:empty { display: none; }
-.icf-error { color: #b33; }
-.icf-more { display: block; margin: 6px auto 30px; min-width: 160px; }
-
-@media (max-width: 600px) {
-  .icf-item { gap: 10px; padding: 10px; }
-  .icf-thumb { flex-basis: 56px; width: 56px; height: 56px; }
-  .icf-headline { font-size: 14px; }
-}
-
-.icf-more[hidden] { display: none; }
-.icf-pane a { text-decoration: none; }
-.icf-pane a:hover { text-decoration: underline; }
+.icf-pane .status:empty { display: none; }
+.icf-pane .dashboard-pagination [hidden] { display: none; }

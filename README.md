@@ -8,7 +8,17 @@ A Chrome extension that adds two tabs to your iNaturalist dashboard
 | **Notifications** | Everything in the speech-bubble 💬 menu in the header: comments and IDs on **your observations**, comments and IDs on **observations you've commented on or identified**, and places you were **@mentioned**. Nothing else: no new uploads from people you follow, no site-wide discussions. |
 | **Mine + Mentions** | Only comments and IDs on **your own observations**, plus **@mentions** of you. |
 
-Each item shows who did what, the observation photo, the ID (taxon, plus *improving*, *maverick* or *withdrawn* when that applies) or the comment text, and the observation's taxon and place. Unread items get a green bar.
+The feed looks the same as iNaturalist's own dashboard. The extension builds the same HTML that
+iNaturalist uses for its **Your Content** cards, so the site's own stylesheets style it. Each card has:
+
+* a heading in the popup's wording, e.g. *"juandrophthora added an identification to an observation by you"* or
+  *"jihanmakayla mentioned you in an observation by fertam"*
+* the observation block: photo, taxon, observer, date, ID count, place, and **View Observation**
+* the latest comment or ID, with **Agree?** where iNaturalist would show it
+* **Show More...**, which expands the whole conversation on that observation
+
+As on the native dashboard, activity is grouped one card per observation, and @mentions get their own card.
+Notifications you haven't seen yet have a small green **New** label.
 
 Each tab also has:
 
@@ -54,7 +64,7 @@ forum-style comments elsewhere on the site, so those don't appear in these tabs.
 ```
 manifest.json        MV3 manifest
 src/content.js       injects the tabs, calls the API, renders the feed
-src/feed.css         styles (all classes prefixed icf-)
+src/feed.css         toolbar styles only; feed cards use iNaturalist's own CSS
 options/             default-tab setting
 test/                Playwright smoke test against a mock dashboard + mock API
 ```
@@ -66,7 +76,13 @@ npm test
 ```
 
 It loads the unpacked extension into Chromium, serves a copy of the dashboard markup with fake API responses,
-and checks the tabs, merging/deduplication, tab switching, back-button behaviour, unread filter and mark-as-read.
+and checks the tabs, grouping, mention cards, Show More, tab switching, back-button behaviour, the unread filter
+and mark-as-read. Screenshots go to `test/out/`.
+
+For screenshots that look like the real site, put Bootstrap 3's `bootstrap.min.css` and iNaturalist's compiled
+`dashboard.css` and `identifications.css` (from `app/assets/stylesheets` in the
+[iNaturalist repo](https://github.com/inaturalist/inaturalist)) in `test/vendor/css/`, and Bootstrap's fonts in
+`test/vendor/fonts/`. That folder is git-ignored. The test runs without it, just unstyled.
 
 ## License
 

@@ -8,6 +8,7 @@ const users = {
   armen_e: { id: ME, login: "armen_e" },
   mycofan: { id: 6, login: "mycofan" }
 };
+for (const u of Object.values(users)) u.icon_url = `https://example.invalid/avatars/${u.login}.svg`;
 const taxa = {
   crepidotus: { id: 63, name: "Crepidotus", rank: "genus", rank_level: 20, preferred_common_name: "Oysterlings" },
   xylaria: { id: 64, name: "Xylaria hypoxylon", rank: "species", rank_level: 10, preferred_common_name: "Candlesnuff Fungus" },
@@ -39,4 +40,31 @@ const following = [
   { id: 6, resource_type: "Observation", resource_id: 602, notifier_type: "Comment", notifier_id: 23, notification: "activity", created_at: ago(40), resource_owner_id: 5, viewed: true, comment: comment(23, users.jihanmakayla, "Agree with family level for now.") },
   { id: 7, resource_type: "Observation", resource_id: 602, notifier_type: "Identification", notifier_id: 24, notification: "mention", created_at: ago(41), resource_owner_id: 5, viewed: true, identification: ident(24, users.jihanmakayla, taxa.araceae, { body: "cc @armen_e — leaves look like Anthurium to me but not sure", category: "leading" }) }
 ];
+// Full conversations, as returned by /v1/observations.
+const byId = Object.fromEntries(observations.map(o => [o.id, o]));
+const tp = t => ({ ...t, default_photo: { square_url: `https://example.invalid/taxa/${t.id}/square.jpg` } });
+Object.values(taxa).forEach(t => { t.iconic_taxon_name = t.id === 63 || t.id === 64 ? "Fungi" : "Plantae"; });
+byId[501].identifications = [
+  { ...ident(10, users.armen_e, tp(taxa.xylaria)), created_at: ago(50) },
+  { ...owner[0].identification, taxon: tp(taxa.xylaria), created_at: ago(1) }
+];
+byId[501].comments = [{ ...comment(9, users.armen_e, "Found on a fallen branch."), created_at: ago(49) }];
+byId[501].quality_grade = "research";
+byId[501].location = "38.79,-9.39";
+byId[502].identifications = [{ ...ident(13, users.armen_e, tp(taxa.crepidotus)), created_at: ago(60) }];
+byId[502].comments = [{ ...owner[1].comment, created_at: ago(30) }];
+byId[602].identifications = [
+  { ...ident(25, users.fertam, tp(taxa.araceae)), created_at: ago(70) },
+  { ...following[4].identification, taxon: tp(taxa.araceae), created_at: ago(41) }
+];
+byId[602].comments = [{ ...following[3].comment, created_at: ago(40) }];
+byId[601].comments = [{ ...following[0].comment, created_at: ago(20) }];
+byId[601].identifications = [{ ...ident(26, users.nbareschu, tp(taxa.anthurium)), created_at: ago(90) }];
+byId[603].identifications = [{ ...following[2].identification, taxon: tp(taxa.lepanthes), created_at: ago(25) }];
+for (const u of [...owner, ...following]) {
+  const n = u.comment || u.identification;
+  n.created_at = u.created_at;
+  if (n.taxon) n.taxon = tp(n.taxon);
+}
+
 module.exports = { owner, following, observations };

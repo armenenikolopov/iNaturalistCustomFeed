@@ -23,6 +23,12 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
   await ctx.route("https://www.inaturalist.org/**", route => {
     const url = new URL(route.request().url());
     if (url.pathname === "/home") return route.fulfill({ status: 200, contentType: "text/html", body: fs.readFileSync(path.join(__dirname, "mock-dashboard.html")) });
+    if (url.pathname.startsWith("/vendor/")) {
+      const file = path.join(__dirname, url.pathname);
+      if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
+      const type = file.endsWith(".css") ? "text/css" : file.endsWith(".woff2") ? "font/woff2" : file.endsWith(".woff") ? "font/woff" : "application/octet-stream";
+      return route.fulfill({ status: 200, contentType: type, body: fs.readFileSync(file) });
+    }
     if (url.pathname === "/users/new_updates.json") { apiCalls.push(url.pathname + url.search); return route.fulfill(json([])); }
     return route.fulfill({ status: 404, body: "" });
   });
@@ -60,17 +66,29 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
   console.log("Tabs:", tabs.join(" | "));
 
   await page.click("#icf-tab-notifications");
-  await page.waitForSelector("#icf-pane-notifications .icf-item");
-  const notif = await page.$$eval("#icf-pane-notifications .icf-headline", els => els.map(e => e.textContent.replace(/\s+/g, " ").trim()));
+  await page.waitForSelector("#icf-pane-notifications > ul.timeline > li.observation_multiple_added");
+  const notif = await page.$$eval("#icf-pane-notifications > ul.timeline > li.observation_multiple_added > .timeline-panel > .timeline-heading .tagline", els => els.map(e => e.textContent.replace(/\s+/g, " ").trim()));
   console.log("\nNotifications tab:\n  " + notif.join("\n  "));
   console.log("URL:", page.url());
   const nativeHidden = await page.$eval("#updates", el => getComputedStyle(el).display === "none");
   console.log("Native pane hidden:", nativeHidden);
   await page.screenshot({ path: path.join(out, "notifications.png"), fullPage: true });
 
+  // "Show More..." expands the full conversation and hides the one-item summary.
+  const card = page.locator("#icf-pane-notifications li.observation_multiple_added").filter({ has: page.locator(".btn_expand") }).first();
+  await card.locator(".btn_expand").click();
+  const expandOk = await card.evaluate(li => {
+    const exp = li.querySelector(".collapse.in:not(.dashboard-collapse-summary)");
+    const summary = li.querySelector(".dashboard-collapse-summary");
+    return !!exp && exp.querySelectorAll("li").length > 1 && getComputedStyle(summary).display === "none";
+  });
+  console.log("Show More expands the thread:", expandOk);
+  await card.screenshot({ path: path.join(out, "expanded-card.png") });
+  await card.locator(".btn_expand").click();
+
   await page.click("#icf-tab-mine-mentions");
-  await page.waitForSelector("#icf-pane-mine-mentions .icf-item");
-  const mm = await page.$$eval("#icf-pane-mine-mentions .icf-headline", els => els.map(e => e.textContent.replace(/\s+/g, " ").trim()));
+  await page.waitForSelector("#icf-pane-mine-mentions > ul.timeline > li.observation_multiple_added");
+  const mm = await page.$$eval("#icf-pane-mine-mentions > ul.timeline > li.observation_multiple_added > .timeline-panel > .timeline-heading .tagline", els => els.map(e => e.textContent.replace(/\s+/g, " ").trim()));
   console.log("\nMine + Mentions tab:\n  " + mm.join("\n  "));
   await page.screenshot({ path: path.join(out, "mine-mentions.png"), fullPage: true });
 
@@ -89,18 +107,18 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
   // Unread-only toggle and mark-as-read.
   await page.click("#icf-tab-notifications");
   await page.check("#icf-unread-notifications");
-  await page.waitForFunction(() => document.querySelectorAll("#icf-pane-notifications .icf-item").length === 2);
-  console.log("Unread-only shows", await page.$$eval("#icf-pane-notifications .icf-item", e => e.length), "items");
+  await page.waitForFunction(() => document.querySelectorAll("#icf-pane-notifications > ul.timeline > li.observation_multiple_added").length === 2);
+  console.log("Unread-only shows", await page.$$eval("#icf-pane-notifications > ul.timeline > li.observation_multiple_added", e => e.length), "items");
   await page.click("#icf-pane-notifications .icf-actions button:nth-of-type(1)");
-  await page.waitForFunction(() => !document.querySelector(".icf-unread"));
+  await page.waitForFunction(() => !document.querySelector(".icf-new"));
   console.log("Mark all as read cleared unread styling: true");
 
-  const moreVisible = await page.$eval("#icf-pane-notifications .icf-more", b => getComputedStyle(b).display !== "none");
+  const moreVisible = await page.$eval("#icf-pane-notifications .dashboard-pagination button", b => getComputedStyle(b).display !== "none");
   console.log("Load more hidden when everything is loaded:", !moreVisible);
   console.log("\nAPI calls:\n  " + apiCalls.join("\n  "));
   console.log("\nPage errors:", errors.length ? errors : "none");
   await ctx.close();
-  const ok = !moreVisible && nativeHidden && oursHidden && followingShown && backOk && !errors.length && notif.length === 6 && mm.length === 4;
+  const ok = !moreVisible && nativeHidden && oursHidden && followingShown && backOk && !errors.length && notif.length === 6 && mm.length === 4 && expandOk;
   console.log(ok ? "\nPASS" : "\nFAIL");
   process.exit(ok ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -4,9 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="config:inaturalist_api_url" content="https://api.inaturalist.org/v1">
-  <meta name="inaturalist-api-token" content="FAKE.JWT.TOKEN">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.4.1/css/bootstrap.min.css">
-  <style>/* Bootstrap 3 tab rules (the CDN stylesheet may not load in CI) */.tab-content>.tab-pane{display:none}.tab-content>.active{display:block}.btn-group>.btn{float:left}body{font-family:Lato,Helvetica,Arial,sans-serif;background:#fff}.dashboard-container{max-width:1170px;margin:30px auto;padding:0 15px}.dashboard-columns{display:flex;gap:30px}.dashboard-main{flex:1}.dashboard-sidebar{width:350px}.dashboard_tab_row{margin-bottom:20px}</style>
+  <meta name="inaturalist-api-token" content="eyJhbGciOiJIUzUxMiJ9.eyJ1c2VyX2lkIjoxMDAxfQ.fakesig">
+  <!-- Optional: real Bootstrap 3 + iNaturalist's compiled dashboard.css / identifications.css in test/vendor/css (see README) -->
+  <link rel="stylesheet" href="/vendor/css/bootstrap.min.css">
+  <link rel="stylesheet" href="/vendor/css/dashboard.css">
+  <link rel="stylesheet" href="/vendor/css/identifications.css">
+  <style>/* Bootstrap 3 tab rules (the CDN stylesheet may not load in CI) */.tab-content>.tab-pane{display:none}.tab-content>.active{display:block}.btn-group>.btn{float:left}body{font-family:Lato,Helvetica,Arial,sans-serif;background:#fff;font-size:16px}.dashboard-container{max-width:1170px;margin:30px auto;padding:0 15px}.dashboard-columns{display:flex;gap:30px}.dashboard-main{flex:1}.dashboard-sidebar{width:350px}.dashboard_tab_row{margin-bottom:20px}</style>
 </head>
 <body>
 <div class="dashboard-container">

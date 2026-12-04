@@ -216,36 +216,195 @@
   function formatDate(iso) {
     const d = new Date(iso);
     const now = new Date();
-    const sameDay = d.toDateString() === now.toDateString();
-    if (sameDay) return d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) {
+      return d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+    }
     const opts = { month: "short", day: "numeric" };
     if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
     return d.toLocaleDateString(LOCALE, opts);
   }
 
-  function taxonLabel(taxon, { link = true } = {}) {
-    if (!taxon) return h("span", { class: "icf-taxon icf-taxon-unknown" }, "Unknown");
-    const italic = taxon.rank_level !== undefined ? taxon.rank_level <= 20 : ["genus", "species", "subspecies", "variety", "form", "hybrid", "subgenus", "section", "complex"].includes(taxon.rank);
-    const sci = h("span", { class: "icf-sci" },
-      !italic && taxon.rank ? `${taxon.rank[0].toUpperCase()}${taxon.rank.slice(1)} ` : "",
-      italic ? h("i", {}, taxon.name) : taxon.name);
-    const inner = taxon.preferred_common_name
-      ? [h("span", { class: "icf-common" }, taxon.preferred_common_name), " ", h("span", { class: "icf-paren" }, "(", sci, ")")]
-      : [sci];
-    return link
-      ? h("a", { class: "icf-taxon", href: `${SITE}/taxa/${taxon.id}` }, inner)
-      : h("span", { class: "icf-taxon" }, inner);
-  }
-
-  function obsPhotoUrl(obs) {
-    const url = obs?.photos?.[0]?.url;
-    return url ? url.replace("/square.", "/small.") : null;
-  }
+  // The signed-in user's id, read from the JWT payload ({ user_id }).
+  let myIdPromise = null;
+  const getMyId = () => (myIdPromise ||= getToken().then(t => {
+    try {
+      const b64 = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(b64)).user_id || null;
+    } catch (e) {
+      return null;
+    }
+  }));
 
   /* ------------------------------------------------------------------ */
-  /* Rendering one item                                                  */
+  /* Rendering — mirrors iNaturalist's own dashboard markup so the       */
+  /* site's stylesheets (dashboard.css, Bootstrap) style it:             */
+  /*   app/views/users/_dashboard_updates.html.haml                      */
+  /*   app/views/observations/_observations_component_for_dashboard      */
+  /*   app/views/shared/_activity_item_for_dashboard                     */
+  /*   app/views/identifications/_identification_for_dashboard           */
+  /*   app/views/shared/_taxon                                           */
   /* ------------------------------------------------------------------ */
 
+  const ICONIC = name => (name || "unknown").toLowerCase();
+  const personUrl = login => `${SITE}/people/${encodeURIComponent(login)}`;
+  const obsUrl = id => `${SITE}/observations/${id}`;
+  let expandSeq = 0;
+
+  function userImage(user, extraClass = "") {
+    return h("img", {
+      class: `user_image ${extraClass} usericon user_image--thumb`.replace(/\s+/g, " ").trim(),
+      src: user?.icon_url || user?.icon || "",
+      alt: "",
+      title: user?.login || "",
+      loading: "lazy"
+    });
+  }
+
+  // shared/_taxon: common name (linked) + (Rank sciname), or just Rank sciname.
+  function taxonSpan(taxon, linkUrl) {
+    if (!taxon) return h("span", { class: "taxon" }, linkUrl ? h("a", { href: linkUrl }, "Unknown") : "Unknown");
+    const speciesOrLower = taxon.rank_level !== undefined ? taxon.rank_level <= 10 : /species|variety|form|hybrid/.test(taxon.rank || "");
+    const rankLabel = taxon.rank ? taxon.rank[0].toUpperCase() + taxon.rank.slice(1) : "";
+    const sciname = () => speciesOrLower || !rankLabel
+      ? [h("span", { class: "sciname" }, taxon.name)]
+      : [h("span", { class: "rank" }, rankLabel), " ", h("span", { class: "sciname" }, taxon.name)];
+    const cls = `taxon taxon-${taxon.id} ${taxon.rank || ""} ${taxon.iconic_taxon_name || ""}`.replace(/\s+/g, " ").trim();
+    const common = taxon.preferred_common_name;
+    if (!common) {
+      return h("span", { class: cls }, linkUrl ? h("a", { href: linkUrl }, sciname()) : sciname());
+    }
+    const commonCap = common.replace(/(^|[\s-])\p{L}/gu, s => s.toUpperCase());
+    return h("span", { class: cls },
+      h("span", { class: "comname" }, linkUrl ? h("a", { href: linkUrl }, commonCap) : commonCap),
+      " ",
+      h("span", { class: "othernames" }, "(", ...sciname(), ")"));
+  }
+
+  // User-written text: rendered as plain text (never as HTML), with @mentions
+  // and URLs linkified, inside iNat's ".readable.body" container.
+  function bodyText(raw, isIdent) {
+    const text = new DOMParser().parseFromString(raw || "", "text/html").body.textContent || "";
+    const div = h("div", { class: `readable body${isIdent ? " ident_comment" : ""}` });
+    text.trim().split(/\n\s*\n/).forEach(para => {
+      const p = h("p");
+      p.append(richText(para));
+      div.append(p);
+    });
+    return div;
+  }
+
+  // observations/_observations_component_for_dashboard (single observation)
+  function observationComponent(obs) {
+    const url = obsUrl(obs.id);
+    const photo = obs.photos?.[0]?.url?.replace("/square.", "/small.");
+    const sound = obs.sounds?.length > 0;
+    const media = h("div", { class: `media for_idents${photo ? " has-photo" : ""}${sound ? " has-sound" : ""}` });
+
+    let img;
+    if (photo) {
+      img = h("div", { class: `scaledimg${sound ? " icon_container" : ""}`, style: `background-image: url('${photo.replace(/'/g, "%27")}')` },
+        sound ? h("i", { class: "fa fa-volume-up fa-4x" }) : null);
+    } else if (sound) {
+      img = h("div", { class: "scaledimg" }, h("i", { class: "fa fa-volume-up" }));
+    } else {
+      img = h("div", { class: "scaledimg" }, h("i", { class: `icon icon-iconic-${ICONIC(obs.taxon?.iconic_taxon_name || obs.iconic_taxon_name)}` }));
+    }
+    media.append(h("div", { class: "media-left" }, h("a", { href: url }, img)));
+
+    const login = obs.user?.login || "";
+    const obsBy = `${SITE}/observations?user_id=${encodeURIComponent(login)}`;
+    let dateBits = ["Missing Date"];
+    if (obs.observed_on) {
+      const [y, m, d] = obs.observed_on.split("-").map(Number);
+      const month = new Date(y, m - 1, 1).toLocaleDateString(LOCALE, { month: "long" });
+      dateBits = [
+        h("a", { href: `${obsBy}&on=${y}-${m}` }, month), " ",
+        h("a", { href: `${obsBy}&on=${y}-${m}-${d}` }, d), ", ",
+        h("a", { href: `${obsBy}&on=${y}` }, y)
+      ];
+    }
+    const idCount = (obs.identifications || []).filter(i => i.current !== false).length;
+    const qg = obs.quality_grade === "research"
+      ? h("span", { class: "quality_grade research", title: "Research Grade" }, "RG")
+      : obs.quality_grade === "casual" ? h("span", { class: "quality_grade casual", title: "Casual" }, "Casual") : null;
+
+    let mapLinks = null;
+    if (obs.location && !obs.obscured) {
+      const [lat, lng] = obs.location.split(",").map(s => s.trim());
+      mapLinks = [" (",
+        h("a", { href: `https://maps.google.com/?q=${lat},${lng}`, target: "_blank", rel: "noopener noreferrer" }, "Google"), ", ",
+        h("a", { href: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}`, target: "_blank", rel: "noopener noreferrer" }, "OSM"), ")"];
+    }
+
+    media.append(h("div", { class: "media-body" },
+      h("h3", {}, obs.taxon
+        ? taxonSpan(obs.taxon, url)
+        : h("span", { class: "taxon" }, h("a", { href: url }, obs.species_guess || "Something..."))),
+      h("ul", {},
+        h("li", {},
+          h("span", { class: "observer" }, h("i", { class: "glyphicon glyphicon-user" }), " ", h("a", { href: obsBy }, login)), " ",
+          h("span", { class: "date_observed" }, h("i", { class: "glyphicon glyphicon-calendar" }), " ", ...dateBits), " ",
+          idCount > 0 ? h("span", { class: "ids_by_others" }, h("i", { class: "icon-identification" }), ` ${idCount}`) : null, " ",
+          qg),
+        h("li", {},
+          h("span", { class: "location_observed" }, h("i", { class: "glyphicon glyphicon-map-marker" }), " ",
+            obs.place_guess || "Unknown", ...(mapLinks || [])))),
+      h("p", {}, h("a", { class: "btn btn-sm btn-primary", href: url }, "View Observation"))));
+    return media;
+  }
+
+  // identifications/_identification_for_dashboard
+  function identificationBlock(ident, obs, myId) {
+    const taxon = ident.taxon;
+    const thumbUrl = taxon?.default_photo?.square_url || taxon?.default_photo?.url;
+    const thumb = thumbUrl
+      ? h("img", { class: "media-object img-thumbnail", style: "width:50px;height:50px;", src: thumbUrl, alt: "", loading: "lazy" })
+      : h("span", { class: "media-object img-thumbnail", style: "width:50px;height:50px;display:inline-block;text-align:center;line-height:40px;" },
+          h("i", { class: `icon icon-iconic-${ICONIC(taxon?.iconic_taxon_name)}` }));
+    const body = h("div", { class: "media-body" });
+    const mine = myId && ident.user?.id === myId;
+    const myCurrent = myId && (obs?.identifications || []).find(i => i.user?.id === myId && i.current !== false);
+    if (!mine && taxon && ident.current !== false && (!myCurrent || myCurrent.taxon?.id !== taxon.id)) {
+      // Same link as iNat's: rails-ujs on the page turns data-method into a POST.
+      body.append(h("span", { class: "btn btn-sm btn-default btn_agree" },
+        h("a", {
+          href: `${SITE}/identifications/agree?observation_id=${ident.observation_id || obs?.id}&taxon_id=${taxon.id}`,
+          "data-method": "post",
+          rel: "nofollow noopener noreferrer",
+          target: "_blank"
+        }, "Agree?")));
+    }
+    if (ident.current === false) body.append(h("span", { class: "label label-default label_refined" }, "ID Withdrawn"));
+    body.append(h("h3", { class: "dashboard_id" }, taxonSpan(taxon, taxon ? `${SITE}/taxa/${taxon.id}` : null)));
+    return h("div", { class: "media" },
+      h("div", { class: "media-left" }, taxon ? h("a", { href: `${SITE}/taxa/${taxon.id}` }, thumb) : thumb),
+      body);
+  }
+
+  // shared/_activity_item_for_dashboard
+  function activityItem(item, kind, obs, myId) {
+    const user = item.user;
+    const isIdent = kind === "Identification";
+    const nameLink = h("a", { href: personUrl(user?.login || "") }, user?.id && user.id === myId ? "you" : (user?.login || "someone").toLowerCase().slice(0, 20));
+    const avatar = h("a", { href: personUrl(user?.login || "") }, userImage(user, "timeline-badge"));
+    const body = h("div", { class: "timeline-body" });
+    if (isIdent) body.append(identificationBlock(item, obs, myId));
+    if (item.body) {
+      body.append(item.hidden
+        ? h("div", { class: "text-muted well well-sm" }, "Content hidden")
+        : bodyText(item.body, isIdent));
+    }
+    return h("li", { class: isIdent && item.current === false ? "id_refined" : "" },
+      h("div", { class: "timeline-panel" },
+        h("div", { class: "timeline-heading" },
+          h("h2", { class: "timeline-title" },
+            h("span", { style: "font-weight:normal; color:gray" },
+              avatar, " ", nameLink, isIdent ? " added an identification" : " added a comment"),
+            h("span", { class: "time", title: new Date(item.created_at).toLocaleString(LOCALE) }, formatDate(item.created_at)))),
+        body));
+  }
+
+  // Find the comment/identification an update action points at.
   function notifierFor(u, obs) {
     if (u.notifier_type === "Comment") {
       return u.comment || obs?.comments?.find(c => c.id === u.notifier_id) || null;
@@ -253,79 +412,97 @@
     return u.identification || obs?.identifications?.find(i => i.id === u.notifier_id) || null;
   }
 
-  function renderItem(entry) {
-    const u = entry.update;
-    const obs = obsCache.get(u.resource_id);
+  // Same wording as iNat's update_tagline_for / activity_snippet.
+  function tagline(group, myId) {
+    const u = group.latest;
+    const obs = obsCache.get(group.obsId);
     const notifier = notifierFor(u, obs);
-    const isComment = u.notifier_type === "Comment";
     const actor = notifier?.user;
-    const anchor = notifier
-      ? `#activity_${isComment ? "comment" : "identification"}_${notifier.uuid || notifier.id}`
-      : "#activity";
-    const obsUrl = `${SITE}/observations/${u.resource_id}`;
-    const itemUrl = obsUrl + anchor;
+    const who = actor ? h("a", { href: personUrl(actor.login) }, actor.login) : "Someone";
+    const noun = ["an ", h("a", { href: obsUrl(group.obsId) }, "observation")];
+    const ownerIsMe = group.mine || (myId && u.resource_owner_id === myId);
+    const owner = ownerIsMe
+      ? " by you"
+      : obs?.user?.login ? [" by ", h("a", { href: personUrl(obs.user.login) }, obs.user.login)] : "";
+    if (group.mention) return h("span", { class: "tagline" }, who, " mentioned you in ", ...noun, owner);
+    const what = u.notifier_type === "Identification" ? " added an identification to " : " added a comment to ";
+    return h("span", { class: "tagline" }, who, what, ...noun, owner);
+  }
 
-    const isMine = u._mine;
-    const ownerLogin = obs?.user?.login;
-    const whose = isMine
-      ? ["your observation"]
-      : ["an observation by ", ownerLogin ? h("a", { href: `${SITE}/people/${encodeURIComponent(ownerLogin)}` }, ownerLogin) : "someone"];
+  // users/_dashboard_updates: one card per observation.
+  function renderGroup(group, myId) {
+    const obs = obsCache.get(group.obsId);
+    const url = obsUrl(group.obsId);
+    const latestNotifier = notifierFor(group.latest, obs);
+    const latestKind = group.latest.notifier_type;
 
-    const actorLink = actor
-      ? h("a", { class: "icf-actor", href: `${SITE}/people/${encodeURIComponent(actor.login)}` }, actor.login)
-      : h("span", { class: "icf-actor" }, "Someone");
-
-    const verb = entry.mention
-      ? [" mentioned you in ", isComment ? "a comment" : "an identification", " on "]
-      : [isComment ? " added a comment to " : " added an identification to "];
-
-    const avatar = actor?.icon_url
-      ? h("img", { class: "icf-avatar", src: actor.icon_url, alt: "", loading: "lazy" })
-      : h("span", { class: "icf-avatar icf-avatar-blank", "aria-hidden": "true" }, (actor?.login || "?")[0].toUpperCase());
-
-    const photo = obsPhotoUrl(obs);
-    const thumb = h("a", { class: "icf-thumb", href: itemUrl, title: "Open observation" },
-      photo
-        ? h("img", { src: photo, alt: "", loading: "lazy" })
-        : h("span", { class: "icf-thumb-blank" }, obs?.iconic_taxon_name || "No photo"));
-
-    let detail = null;
-    if (!isComment && notifier) {
-      const withdrawn = notifier.current === false;
-      detail = h("div", { class: `icf-ident${withdrawn ? " icf-withdrawn" : ""}` },
-        h("span", { class: "icf-ident-icon", "aria-hidden": "true" }, "ID"),
-        taxonLabel(notifier.taxon),
-        notifier.category && notifier.category !== "leading" && notifier.category !== "supporting"
-          ? h("span", { class: `icf-cat icf-cat-${notifier.category}` }, notifier.category)
-          : null,
-        withdrawn ? h("span", { class: "icf-cat" }, "withdrawn") : null);
+    // Expanded view: the whole conversation on the observation, oldest first
+    // (iNat's dashboard does the same via stub_update_actions_for_all_activity_on_resource).
+    let thread = [];
+    if (group.mention) {
+      // Mention cards list just the comments/IDs that mentioned you.
+      thread = group.updates
+        .map(u => ({ item: notifierFor(u, obs), kind: u.notifier_type }))
+        .filter(t => t.item)
+        .sort((a, b) => Date.parse(a.item.created_at) - Date.parse(b.item.created_at));
+    } else if (obs) {
+      thread = [
+        ...(obs.identifications || []).map(i => ({ item: i, kind: "Identification" })),
+        ...(obs.comments || []).map(c => ({ item: c, kind: "Comment" }))
+      ];
+      thread.sort((a, b) => Date.parse(a.item.created_at) - Date.parse(b.item.created_at));
     }
-    const body = notifier?.body ? h("div", { class: "icf-body" }, richText(notifier.body)) : null;
+    if (!thread.length && latestNotifier) thread = [{ item: latestNotifier, kind: latestKind }];
 
-    const obsLine = obs
-      ? h("div", { class: "icf-obsline" },
-          h("a", { href: obsUrl }, obs.taxon ? taxonLabel(obs.taxon, { link: false }) : (obs.species_guess || "Unknown")),
-          obs.place_guess ? h("span", { class: "icf-place" }, ` · ${obs.place_guess}`) : null,
-          obs.observed_on ? h("span", { class: "icf-place" }, ` · observed ${obs.observed_on}`) : null)
-      : h("div", { class: "icf-obsline icf-muted" }, "Observation unavailable (deleted or private)");
+    const badgeImg = obs?.photos?.[0]?.url
+      ? h("img", { src: obs.photos[0].url, alt: "", loading: "lazy" })
+      : h("i", { class: `icon icon-iconic-${ICONIC(obs?.taxon?.iconic_taxon_name)}` });
 
-    const unread = u.viewed === false;
-    const el = h("li", { class: `icf-item${unread ? " icf-unread" : ""}${entry.mention ? " icf-is-mention" : ""}` },
-      thumb,
-      h("div", { class: "icf-main" },
-        h("div", { class: "icf-head" },
-          avatar,
-          h("div", { class: "icf-headline" },
-            actorLink, ...verb, ...whose,
-            entry.mention ? h("span", { class: "icf-badge icf-badge-mention" }, "@ mention") : null,
-            isMine ? h("span", { class: "icf-badge icf-badge-mine" }, "yours") : null),
-          h("a", { class: "icf-date", href: itemUrl, title: new Date(u.created_at).toLocaleString(LOCALE) },
-            unread ? h("span", { class: "icf-dot", title: "Unread" }) : null,
-            formatDate(u.created_at))),
-        detail,
-        body,
-        obsLine));
-    return el;
+    const timelineBody = h("div", { class: "timeline-body", "aria-live": "polite" });
+    if (obs) timelineBody.append(observationComponent(obs));
+    else timelineBody.append(h("p", { class: "text-muted" }, "This observation is no longer available."));
+
+    const expandId = `icf-expand-${++expandSeq}`;
+    const expanded = h("div", { class: "collapse out", id: expandId },
+      h("ul", { class: "timeline timeline_observation" }, thread.map(t => activityItem(t.item, t.kind, obs, myId))));
+    const summary = h("div", { class: "collapse in dashboard-collapse-summary" },
+      h("ul", { class: "timeline timeline_observation" },
+        latestNotifier ? activityItem(latestNotifier, latestKind, obs, myId) : null));
+    timelineBody.append(expanded, summary);
+
+    const footer = h("div", { class: "timeline-footer" },
+      h("a", { class: "btn btn-sm btn-primary", href: url }, "View Observation"));
+    if (thread.length > 1) {
+      const btn = h("button", { class: "btn btn-sm btn-default btn_expand collapsed", "aria-pressed": "false", type: "button" },
+        h("span", { class: "expand_inactive" },
+          h("i", { class: "glyphicon glyphicon-collapse-down" }), " ",
+          h("span", { class: "btn_expand_label" }, "Show More...")),
+        h("span", { class: "expand_active" },
+          h("i", { class: "glyphicon glyphicon-collapse-up" }), " ",
+          h("span", { class: "btn_expand_label" }, "Show Less")));
+      // Toggled here (not via Bootstrap's data-api) so it works regardless of the page's JS.
+      btn.addEventListener("click", () => {
+        const open = btn.classList.toggle("collapsed") === false;
+        btn.setAttribute("aria-pressed", String(open));
+        expanded.classList.toggle("in", open);
+        expanded.classList.toggle("out", !open);
+        summary.classList.toggle("in", !open);
+      });
+      footer.append(" ", btn);
+    }
+
+    return h("li", { class: "observation_multiple_added" },
+      h("div", { class: "timeline-panel" },
+        h("div", { class: "timeline-heading" },
+          h("div", { class: "timeline-badge plain" }, h("a", { href: url }, badgeImg)),
+          h("h2", { class: "timeline-title" },
+            tagline(group, myId),
+            " ",
+            h("span", { class: "time", title: new Date(group.latest.created_at).toLocaleString(LOCALE) },
+              h("i", { class: "glyphicon glyphicon-time" }), " ", formatDate(group.latest.created_at)),
+            group.unread ? h("span", { class: "label label-success icf-new", title: "You haven't seen this notification yet" }, "New") : null)),
+        timelineBody,
+        footer));
   }
 
   /* ------------------------------------------------------------------ */
@@ -335,33 +512,35 @@
   const panes = new Map();
 
   function buildPane(tab) {
-    const list = h("ul", { class: "icf-list" });
-    const status = h("div", { class: "icf-status" });
-    const moreBtn = h("button", { type: "button", class: "btn btn-default icf-more", hidden: true }, "Load more");
+    const list = h("ul", { class: "timeline" });
+    const status = h("div", { class: "loading status" });
+    const moreBtn = h("button", { type: "button", class: "btn btn-sm btn-default", hidden: true }, "Load more");
     const unreadToggle = h("input", { type: "checkbox", id: `icf-unread-${tab.id}` });
-    const refreshBtn = h("button", { type: "button", class: "btn btn-default btn-sm" }, "↻ Refresh");
+    const refreshBtn = h("button", { type: "button", class: "btn btn-sm btn-default" },
+      h("i", { class: "glyphicon glyphicon-refresh" }), " Refresh");
     const markBtn = h("button", {
       type: "button",
-      class: "btn btn-default btn-sm",
+      class: "btn btn-sm btn-default",
       title: "Same as opening the speech-bubble menu: marks your unread notifications as read."
     }, "Mark all as read");
 
     // Not class "tab-pane": Bootstrap hides .tab-pane unless it is also .active.
     const pane = h("div", { id: `icf-pane-${tab.id}`, class: "icf-pane", style: "display:none" },
-      h("div", { class: "icf-toolbar" },
-        h("p", { class: "icf-blurb" }, tab.blurb),
-        h("div", { class: "icf-actions" },
-          h("label", { class: "icf-toggle", for: unreadToggle.id }, unreadToggle, " Unread only"),
-          markBtn,
-          refreshBtn)),
-      list, status, moreBtn);
+      h("div", { class: "panel panel-info icf-toolbar" },
+        h("div", { class: "panel-body" },
+          h("p", { class: "icf-blurb" }, tab.blurb),
+          h("div", { class: "icf-actions" },
+            h("label", { class: "checkbox-inline", for: unreadToggle.id }, unreadToggle, " Unread only"),
+            markBtn, refreshBtn))),
+      list, status,
+      h("nav", { class: "dashboard-pagination", "aria-label": "Pagination" }, moreBtn));
 
-    const state = { tab, pane, list, status, moreBtn, unreadToggle, loaded: false, loading: false, seen: new Map(), sources: [] };
+    const state = { tab, pane, list, status, moreBtn, unreadToggle, loaded: false, loading: false, groups: new Map(), sources: [] };
 
     state.reset = () => {
       const extra = unreadToggle.checked ? { viewed: "false" } : {};
       state.sources = tab.sources.map(s => new Source(s, extra));
-      state.seen.clear();
+      state.groups.clear();
       list.replaceChildren();
       state.loaded = true;
       return loadMore(state);
@@ -373,17 +552,14 @@
     markBtn.addEventListener("click", async () => {
       markBtn.disabled = true;
       try {
-        // This is exactly the request the header's speech-bubble menu makes;
-        // without skip_view it marks the returned notifications as viewed.
+        // Exactly the request the header's speech-bubble menu makes; without
+        // skip_view it marks the returned notifications as viewed.
         const r = await fetch(`${SITE}/users/new_updates.json?notification=activity,mention`, {
           credentials: "same-origin",
           headers: { Accept: "application/json" }
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        document.querySelectorAll(".icf-item.icf-unread").forEach(li => {
-          li.classList.remove("icf-unread");
-          li.querySelector(".icf-dot")?.remove();
-        });
+        document.querySelectorAll(".icf-new").forEach(el => el.remove());
         markBtn.textContent = "Marked as read ✓";
       } catch (e) {
         markBtn.textContent = "Couldn't mark as read";
@@ -402,52 +578,81 @@
     if (state.loading) return;
     state.loading = true;
     state.moreBtn.hidden = true;
-    state.status.className = "icf-status";
-    state.status.textContent = "Loading…";
+    state.status.className = "loading status";
+    state.status.textContent = "Loading...";
     try {
+      const myId = await getMyId();
       const { items, more } = await take(state.sources, BATCH);
       await loadObservations(items.map(u => u.resource_id));
 
-      const fresh = [];
+      // Group like the native dashboard: one card per observation for
+      // activity, and a separate card for @mentions. Updates arrive
+      // newest-first, so the first one seen for a card is its latest.
+      // A comment that both continues a thread you follow and @mentions you
+      // produces two update actions; it is shown once, on the mention card.
+      const touched = new Set();
       for (const u of items) {
-        // An @mention inside a comment produces two update actions (activity +
-        // mention). Show one row and badge it as a mention.
-        const key = `${u.notifier_type}:${u.notifier_id}`;
-        const existing = state.seen.get(key);
-        if (existing) {
-          if (u.notification === "mention" && !existing.mention) {
-            existing.mention = true;
-            if (existing.el) {
-              const replacement = renderItem(existing);
-              existing.el.replaceWith(replacement);
-              existing.el = replacement;
-            }
+        const nkey = `${u.notifier_type}:${u.notifier_id}`;
+        const isMention = u.notification === "mention";
+        const aKey = `${u.resource_id}:activity`;
+        const mKey = `${u.resource_id}:mention`;
+        let group;
+        if (isMention) {
+          group = state.groups.get(mKey);
+          const act = state.groups.get(aKey);
+          if (!group && act && act.notifiers.size === 1 && act.notifiers.has(nkey)) {
+            // The activity card only holds this same comment: turn it into the mention card.
+            state.groups.delete(aKey);
+            act.mention = true;
+            act.latest = u;
+            state.groups.set(mKey, act);
+            group = act;
+          } else if (act && act.notifiers.has(nkey)) {
+            act.notifiers.delete(nkey);
+            act.dupes.add(nkey);
           }
-          if (u.viewed === false) existing.update.viewed = false;
-          continue;
+        } else {
+          const men = state.groups.get(mKey);
+          if (men && (men.notifiers.has(nkey) || men.dupes.has(nkey))) {
+            if (u.viewed === false) men.unread = true;
+            touched.add(men);
+            continue;
+          }
+          group = state.groups.get(aKey);
         }
-        const entry = { update: u, mention: u.notification === "mention" };
-        state.seen.set(key, entry);
-        fresh.push(entry);
+        if (!group) {
+          group = { obsId: u.resource_id, latest: u, mention: isMention, mine: u._mine, unread: false, el: null, notifiers: new Set(), dupes: new Set(), updates: [] };
+          state.groups.set(isMention ? mKey : aKey, group);
+        }
+        group.notifiers.add(nkey);
+        group.updates.push(u);
+        if (u._mine) group.mine = true;
+        if (u.viewed === false) group.unread = true;
+        touched.add(group);
       }
-      for (const entry of fresh) {
-        const obs = obsCache.get(entry.update.resource_id);
-        if (obs === null && !entry.update.comment && !entry.update.identification) continue;
-        entry.el = renderItem(entry);
-        state.list.append(entry.el);
+      for (const group of touched) {
+        const obs = obsCache.get(group.obsId);
+        if (obs === null && !group.latest.comment && !group.latest.identification) continue;
+        const el = renderGroup(group, myId);
+        if (group.el) group.el.replaceWith(el);
+        else state.list.append(el);
+        group.el = el;
       }
 
       if (!state.list.children.length && !more) {
-        state.status.textContent = state.unreadToggle.checked ? "No unread notifications." : "Nothing here yet.";
-      } else if (!fresh.length && more) {
-        state.status.textContent = "Nothing new in the most recent batch of updates. Load more to keep looking further back.";
+        state.status.className = "noresults status";
+        state.status.textContent = state.unreadToggle.checked ? "No unread notifications." : "No recent activity.";
+      } else if (!touched.size && more) {
+        state.status.className = "status";
+        state.status.textContent = "Nothing in the most recent batch of updates. Load more to look further back.";
       } else {
+        state.status.className = "status";
         state.status.textContent = "";
       }
       state.moreBtn.hidden = !more;
     } catch (e) {
       console.error("[iNat Custom Feed]", e);
-      state.status.className = "icf-status icf-error";
+      state.status.className = "status text-danger";
       state.status.textContent = `Couldn't load notifications: ${e.message}`;
       state.moreBtn.hidden = false;
       state.moreBtn.textContent = "Try again";
