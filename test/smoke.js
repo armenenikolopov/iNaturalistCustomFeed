@@ -37,11 +37,12 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const url = new URL(req.url());
     apiCalls.push(url.pathname + url.search);
+    if (process.env.DEBUG) console.log("[api]", req.method(), url.pathname + url.search);
     if (url.pathname === "/v1/observations/updates") {
       const by = url.searchParams.get("observations_by");
       let all = by === "owner" ? fx.owner : fx.following;
       if (url.searchParams.get("viewed") === "false") all = all.filter(u => !u.viewed);
-      const page = +url.searchParams.get("page"), per = +url.searchParams.get("per_page");
+      const page = +url.searchParams.get("page") || 1, per = +url.searchParams.get("per_page") || 20; // API defaults
       return route.fulfill(json({ total_results: all.length, page, per_page: per, results: all.slice((page - 1) * per, page * per) }));
     }
     if (url.pathname === "/v1/observations") {
@@ -58,7 +59,7 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  page.on("console", m => { if (process.env.DEBUG) console.log("[console]", m.type(), m.text()); if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
 
   await page.goto("https://www.inaturalist.org/home");
   await page.waitForSelector("#icf-tab-notifications", { timeout: 10000 });
@@ -69,6 +70,17 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
   await page.waitForSelector("#icf-pane-notifications > ul.timeline > li.observation_multiple_added");
   const defaultOk = await page.$eval("#icf-tab-notifications", a => a.classList.contains("active"));
   console.log("Notifications opens by default:", defaultOk);
+
+  // Unread counts on the tab buttons (fixtures: 1 unread on your obs + 1 comment that is both activity and a mention).
+  const badge = id => page.$eval(`#icf-tab-${id}`, a => a.querySelector(".icf-count")?.textContent || "");
+  await page.waitForSelector("#icf-tab-mine-mentions .icf-count");
+  const counts = [await badge("notifications"), await badge("mine-mentions")];
+  const countsOk = counts[0] === "2" && counts[1] === "2";
+  console.log("Unread badges (Notifications, Mine + Mentions):", counts.join(", "), countsOk ? "ok" : "WRONG");
+
+  // First visit ever: no "last visit" divider yet.
+  const firstVisitNoDivider = !(await page.$("#icf-pane-notifications .icf-divider"));
+  console.log("No divider on first visit:", firstVisitNoDivider);
 
   // Every card heading and every comment/ID row shows its time, on screen.
   const times = await page.$$eval("#icf-pane-notifications .timeline-title > .time", els => els.filter(e => !e.closest(".collapse:not(.in)")).map(e => {
@@ -134,13 +146,35 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
   await page.click("#icf-pane-notifications .icf-actions button:nth-of-type(1)");
   await page.waitForFunction(() => !document.querySelector(".icf-new"));
   console.log("Mark all as read cleared unread styling: true");
+  const badgesCleared = !(await page.$(".icf-count"));
+  console.log("Mark all as read cleared the badges:", badgesCleared);
 
   const moreVisible = await page.$eval("#icf-pane-notifications .dashboard-pagination button", b => getComputedStyle(b).display !== "none");
   console.log("Load more hidden when everything is loaded:", !moreVisible);
+  // Second visit, nothing new: divider at the top says so.
+  await page.goto("https://www.inaturalist.org/home");
+  await page.waitForSelector("#icf-pane-notifications .icf-divider");
+  const d1 = await page.$eval("#icf-pane-notifications .icf-divider", el => ({ text: el.textContent, index: [...el.parentElement.children].indexOf(el) }));
+  console.log("Visit 2 divider:", JSON.stringify(d1));
+  const divider1Ok = d1.index === 0 && /Nothing new since your last visit \(today at/.test(d1.text);
+
+  // Third visit, one new comment on your observation: it sits above the divider.
+  fx.owner.unshift({ id: 99, resource_type: "Observation", resource_id: 502, notifier_type: "Comment", notifier_id: 31, notification: "activity",
+    created_at: new Date().toISOString(), resource_owner_id: 1001, viewed: false,
+    comment: { id: 31, uuid: "c-31", body: "One more thing: check the gill spacing.", user: { id: 6, login: "mycofan", icon_url: "https://example.invalid/avatars/mycofan.svg" }, created_at: new Date().toISOString() } });
+  await page.goto("https://www.inaturalist.org/home");
+  await page.waitForSelector("#icf-pane-notifications .icf-divider");
+  const d2 = await page.$eval("#icf-pane-notifications .icf-divider", el => ({ text: el.textContent, index: [...el.parentElement.children].indexOf(el) }));
+  console.log("Visit 3 divider:", JSON.stringify(d2));
+  const divider2Ok = d2.index === 1 && /^Earlier · before your last visit/.test(d2.text);
+  await page.waitForFunction(() => document.querySelector("#icf-tab-notifications .icf-count")?.textContent === "3");
+  console.log("Badge counts the new notification: 3");
+  await page.screenshot({ path: path.join(out, "divider.png"), fullPage: false });
+
   console.log("\nAPI calls:\n  " + apiCalls.join("\n  "));
   console.log("\nPage errors:", errors.length ? errors : "none");
   await ctx.close();
-  const ok = defaultOk && timesOk && todayOk && inlineOk && !moreVisible && nativeHidden && oursHidden && followingShown && backOk && !errors.length && notif.length === 6 && mm.length === 4 && expandOk;
+  const ok = countsOk && firstVisitNoDivider && badgesCleared && divider1Ok && divider2Ok && defaultOk && timesOk && todayOk && inlineOk && !moreVisible && nativeHidden && oursHidden && followingShown && backOk && !errors.length && notif.length === 6 && mm.length === 4 && expandOk;
   console.log(ok ? "\nPASS" : "\nFAIL");
   process.exit(ok ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -21,6 +21,21 @@ As on the native dashboard, activity is grouped one card per observation, and @m
 Times follow iNaturalist's format: the time of day for anything from today (e.g. *01:25 PM*), otherwise the date
 (*Dec 3*, or *Oct 15, 2025* for earlier years). Notifications you haven't seen yet have a small green **New** label.
 
+### Unread counts and "since your last visit"
+
+* **Unread count on each tab button**, e.g. *Notifications (3)*. This uses iNaturalist's own read/unread flag, the
+  one behind the number on the speech bubble. A comment that is both a reply in a thread you follow and an
+  @mention of you counts once.
+* **A divider in the feed** between what's new since your last visit to the dashboard and what you'd already been
+  shown: *"Earlier · before your last visit (today at 7:56 PM)"*, or *"Nothing new since your last visit"*. This is
+  kept in your browser and doesn't depend on iNaturalist's read flags, so it still works after you've opened the
+  speech-bubble menu (which marks everything read).
+
+**How iNaturalist decides what's read.** Each notification keeps a list of who it was sent to and who has seen it.
+It counts as read for you once you either open the speech-bubble menu, which marks up to 200 unread notifications
+as read even if you don't click any, or open that observation's page, which marks every notification for that
+observation as read. Looking at the dashboard tabs, or at an observation in Identify, doesn't count.
+
 Each tab also has:
 
 * **Unread only**: hide notifications you've already seen.

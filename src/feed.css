@@ -32,3 +32,20 @@
   vertical-align: middle;
   margin: 0 6px 0 0;
 }
+
+/* Unread count on the tab buttons */
+.dashboard_tab_row .icf-tab .icf-count { margin-left: 6px; background-color: #74ac00; }
+
+/* "Since your last visit" divider between new and already-seen cards */
+.timeline > li.icf-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 20px;
+  color: #777;
+  font-size: 13px;
+}
+.timeline > li.icf-divider:before,
+.timeline > li.icf-divider:after { display: none; }
+.icf-divider-line { flex: 1 1 auto; height: 1px; background: #d4d4d4; }
+.icf-divider-label { flex: 0 1 auto; text-align: center; }

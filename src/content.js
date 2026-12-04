@@ -547,7 +547,7 @@
     };
 
     moreBtn.addEventListener("click", () => loadMore(state));
-    refreshBtn.addEventListener("click", () => state.reset());
+    refreshBtn.addEventListener("click", () => { refreshCounts(); state.reset(); });
     unreadToggle.addEventListener("change", () => state.reset());
     markBtn.addEventListener("click", async () => {
       markBtn.disabled = true;
@@ -560,6 +560,7 @@
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         document.querySelectorAll(".icf-new").forEach(el => el.remove());
+        TABS.forEach(t => setCount(t.id, 0));
         markBtn.textContent = "Marked as read ✓";
       } catch (e) {
         markBtn.textContent = "Couldn't mark as read";
@@ -634,10 +635,13 @@
         const obs = obsCache.get(group.obsId);
         if (obs === null && !group.latest.comment && !group.latest.identification) continue;
         const el = renderGroup(group, myId);
+        el.icfGroup = group;
         if (group.el) group.el.replaceWith(el);
         else state.list.append(el);
         group.el = el;
       }
+      placeDivider(state, await getPrevVisit());
+      if (items.length) recordVisit(items[0].created_at); // items are newest-first
 
       if (!state.list.children.length && !more) {
         state.status.className = "noresults status";
@@ -661,6 +665,119 @@
     }
     state.moreBtn.textContent = "Load more";
     state.loading = false;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Unread counts on the tab buttons                                    */
+  /* ------------------------------------------------------------------ */
+
+  // "Unread" is iNaturalist's own flag (the same one behind the header's
+  // speech-bubble number): a notification is unread until you open the
+  // speech-bubble menu or open that observation's page. Counted per comment/ID,
+  // so a comment that is both thread activity and an @mention counts once.
+  const notifierKey = u => `${u.notifier_type}:${u.notifier_id}`;
+
+  async function fetchUnread(observationsBy) {
+    const j = await api("/observations/updates", { observations_by: observationsBy, viewed: "false", per_page: 200, locale: LOCALE });
+    const results = j.results || [];
+    return { results, capped: (j.total_results || 0) > results.length };
+  }
+
+  let countsRun = 0;
+  async function refreshCounts() {
+    const run = ++countsRun;
+    try {
+      const [own, fol] = await Promise.all([fetchUnread("owner"), fetchUnread("following")]);
+      if (run !== countsRun) return; // a newer refresh superseded this one
+      const ownKeys = own.results.map(notifierKey);
+      const folKeys = fol.results.map(notifierKey);
+      const folMentionKeys = fol.results.filter(u => u.notification === "mention").map(notifierKey);
+      const capped = own.capped || fol.capped;
+      setCount("notifications", new Set([...ownKeys, ...folKeys]).size, capped);
+      setCount("mine-mentions", new Set([...ownKeys, ...folMentionKeys]).size, capped);
+    } catch (e) {
+      console.warn("[iNat Custom Feed] couldn't count unread notifications", e);
+    }
+  }
+
+  function setCount(tabId, n, capped = false) {
+    const btn = buttons.get(tabId);
+    const tab = TABS.find(t => t.id === tabId);
+    if (!btn) return;
+    let badge = btn.querySelector(".icf-count");
+    if (!n) {
+      badge?.remove();
+      btn.title = tab.title;
+      return;
+    }
+    if (!badge) {
+      badge = h("span", { class: "badge icf-count" });
+      btn.append(badge);
+    }
+    badge.textContent = capped ? `${n}+` : String(n);
+    btn.title = `${badge.textContent} unread. ${tab.title}`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* "Since your last visit" divider                                     */
+  /* ------------------------------------------------------------------ */
+
+  // Kept in this browser only (chrome.storage.local), per iNat account.
+  // Stores the newest notification you were shown and when, so it doesn't
+  // depend on iNaturalist's read flags, which the speech-bubble menu resets.
+  const visitKey = id => `lastVisit:${id || "unknown"}`;
+  let prevVisitPromise = null;
+  function getPrevVisit() {
+    // Read once per page load, before this visit overwrites it.
+    return (prevVisitPromise ||= getMyId().then(id => new Promise(resolve => {
+      try {
+        chrome.storage.local.get(visitKey(id), r => resolve(r?.[visitKey(id)] || null));
+      } catch (e) {
+        resolve(null);
+      }
+    })));
+  }
+
+  async function recordVisit(newestIso) {
+    try {
+      await getPrevVisit();
+      const key = visitKey(await getMyId());
+      chrome.storage.local.get(key, r => {
+        const cur = r?.[key];
+        if (cur && Date.parse(cur.newest) >= Date.parse(newestIso)) return;
+        chrome.storage.local.set({ [key]: { newest: newestIso, at: new Date().toISOString() } });
+      });
+    } catch (e) {
+      /* storage unavailable: no divider next time */
+    }
+  }
+
+  function formatVisit(iso) {
+    const d = new Date(iso);
+    const time = d.toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" });
+    if (d.toDateString() === new Date().toDateString()) return `today at ${time}`;
+    const opts = { month: "short", day: "numeric" };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    return `${d.toLocaleDateString(LOCALE, opts)} at ${time}`;
+  }
+
+  function placeDivider(state, prev) {
+    state.divider?.remove();
+    state.divider = null;
+    if (!prev?.newest) return;
+    const prevMs = Date.parse(prev.newest);
+    const cards = [...state.list.children].filter(el => el.icfGroup);
+    const firstOld = cards.find(el => Date.parse(el.icfGroup.latest.created_at) <= prevMs);
+    if (!firstOld) return; // everything loaded so far is new
+    const when = formatVisit(prev.at || prev.newest);
+    const label = firstOld === cards[0]
+      ? `Nothing new since your last visit (${when})`
+      : `Earlier · before your last visit (${when})`;
+    state.divider = h("li", { class: "icf-divider", role: "separator" },
+      h("span", { class: "icf-divider-line" }),
+      h("span", { class: "icf-divider-label" }, label),
+      h("span", { class: "icf-divider-line" }));
+    state.list.insertBefore(state.divider, firstOld);
   }
 
   /* ------------------------------------------------------------------ */
@@ -708,6 +825,8 @@
     const id = tabFromHash();
     if (id) activate(id);
   });
+
+  refreshCounts();
 
   const initial = tabFromHash();
   if (initial) {
