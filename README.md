@@ -18,7 +18,8 @@ iNaturalist uses for its **Your Content** cards, so the site's own stylesheets s
 * **Show More...**, which expands the whole conversation on that observation
 
 As on the native dashboard, activity is grouped one card per observation, and @mentions get their own card.
-Notifications you haven't seen yet have a small green **New** label.
+Times follow iNaturalist's format: the time of day for anything from today (e.g. *01:25 PM*), otherwise the date
+(*Dec 3*, or *Oct 15, 2025* for earlier years). Notifications you haven't seen yet have a small green **New** label.
 
 Each tab also has:
 
@@ -34,8 +35,9 @@ Each tab also has:
 4. Click **Load unpacked** and choose the folder that contains `manifest.json`.
 5. Go to <https://www.inaturalist.org/home> while signed in. The two new tabs appear at the end of the tab row.
 
-To make one of the new tabs open by default, right-click the extension icon → **Options**
-(or **Details → Extension options** on `chrome://extensions`).
+Your dashboard opens on **Notifications** instead of All Updates. To change that, right-click the
+extension icon → **Options** (or **Details → Extension options** on `chrome://extensions`) and pick
+Mine + Mentions or All Updates. Links that name a tab, like `/home?tab=following`, still open that tab.
 
 ## How it works
 

@@ -713,8 +713,10 @@
   if (initial) {
     activate(initial);
   } else if (!new URLSearchParams(location.search).has("tab")) {
+    // Opens on Notifications unless the options page says otherwise
+    // ("native" keeps iNaturalist's own All Updates).
     try {
-      chrome.storage?.sync?.get({ defaultTab: "" }, prefs => {
+      chrome.storage?.sync?.get({ defaultTab: "notifications" }, prefs => {
         if (prefs?.defaultTab && TABS.some(t => t.id === prefs.defaultTab)) {
           activate(prefs.defaultTab);
           history.replaceState(null, "", `${location.pathname}${location.search}#icf-${prefs.defaultTab}`);

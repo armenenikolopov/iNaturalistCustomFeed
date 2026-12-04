@@ -65,8 +65,30 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
   const tabs = await page.$$eval(".dashboard_tab_row a", as => as.map(a => a.textContent.trim()));
   console.log("Tabs:", tabs.join(" | "));
 
-  await page.click("#icf-tab-notifications");
+  // Notifications is the default tab: it opens without clicking anything.
   await page.waitForSelector("#icf-pane-notifications > ul.timeline > li.observation_multiple_added");
+  const defaultOk = await page.$eval("#icf-tab-notifications", a => a.classList.contains("active"));
+  console.log("Notifications opens by default:", defaultOk);
+
+  // Every card heading and every comment/ID row shows its time, on screen.
+  const times = await page.$$eval("#icf-pane-notifications .timeline-title > .time", els => els.filter(e => !e.closest(".collapse:not(.in)")).map(e => {
+    const r = e.getBoundingClientRect();
+    return { text: e.textContent.trim(), visible: r.width > 0 && r.right <= document.documentElement.clientWidth };
+  }));
+  const timesOk = times.length > 0 && times.every(t => t.text && t.visible);
+  console.log("Times shown:", [...new Set(times.map(t => t.text))].join(", "), "| all visible:", timesOk);
+  // Today's items show a clock time (like "01:25 PM"), older ones a date.
+  const todayOk = times.some(t => /\d{1,2}:\d{2}/.test(t.text));
+  console.log("Today's item shows a time of day:", todayOk);
+
+  // Avatar sits on the same line as the name in comment/ID rows.
+  const inlineOk = await page.$$eval("#icf-pane-notifications ul.timeline_observation .timeline-title > span:first-child", spans => spans.every(sp => {
+    const img = sp.querySelector("img"), name = sp.querySelectorAll("a")[1];
+    if (!img || !name) return false;
+    const a = img.getBoundingClientRect(), b = name.getBoundingClientRect();
+    return b.left > a.right - 1 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 12;
+  }));
+  console.log("Avatar inline with name:", inlineOk);
   const notif = await page.$$eval("#icf-pane-notifications > ul.timeline > li.observation_multiple_added > .timeline-panel > .timeline-heading .tagline", els => els.map(e => e.textContent.replace(/\s+/g, " ").trim()));
   console.log("\nNotifications tab:\n  " + notif.join("\n  "));
   console.log("URL:", page.url());
@@ -118,7 +140,7 @@ const json = body => ({ status: 200, headers: { ...cors, "content-type": "applic
   console.log("\nAPI calls:\n  " + apiCalls.join("\n  "));
   console.log("\nPage errors:", errors.length ? errors : "none");
   await ctx.close();
-  const ok = !moreVisible && nativeHidden && oursHidden && followingShown && backOk && !errors.length && notif.length === 6 && mm.length === 4 && expandOk;
+  const ok = defaultOk && timesOk && todayOk && inlineOk && !moreVisible && nativeHidden && oursHidden && followingShown && backOk && !errors.length && notif.length === 6 && mm.length === 4 && expandOk;
   console.log(ok ? "\nPASS" : "\nFAIL");
   process.exit(ok ? 0 : 1);
 })().catch(e => { console.error(e); process.exit(1); });

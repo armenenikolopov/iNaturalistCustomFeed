@@ -24,7 +24,7 @@ const observations = [
   { id: 602, user: users.fertam, taxon: taxa.araceae, place_guess: "Antioquia, Colombia", observed_on: "2026-12-01", photos: [] },
   { id: 603, user: users.paya_anamaria || { id: 7, login: "paya_anamaria" }, taxon: taxa.lepanthes, place_guess: "Cauca, Colombia", observed_on: "2026-12-02", photos: photo(603) }
 ];
-const now = Date.parse("2026-12-04T15:00:00Z");
+const now = Date.now(); // relative times, so one item is always from "today"
 const ago = h => new Date(now - h * 3600e3).toISOString();
 const comment = (id, user, body) => ({ id, uuid: `c-${id}`, body, user });
 const ident = (id, user, taxon, extra = {}) => ({ id, uuid: `i-${id}`, user, taxon, body: extra.body || null, category: extra.category || "supporting", current: extra.current !== false });

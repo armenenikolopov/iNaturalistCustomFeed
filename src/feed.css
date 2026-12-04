@@ -24,3 +24,11 @@
 
 .icf-pane .status:empty { display: none; }
 .icf-pane .dashboard-pagination [hidden] { display: none; }
+
+/* Avatar next to the name in each comment/ID row, like the native "letiziaw added a fave" rows.
+   (.timeline-badge sets display:flex, which would otherwise push the image onto its own line.) */
+.icf-pane ul.timeline_observation .timeline-title img.timeline-badge {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 6px 0 0;
+}

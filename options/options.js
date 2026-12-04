@@ -1,5 +1,5 @@
 const saved = document.getElementById("saved");
-chrome.storage.sync.get({ defaultTab: "" }, ({ defaultTab }) => {
+chrome.storage.sync.get({ defaultTab: "notifications" }, ({ defaultTab }) => {
   const input = document.querySelector(`input[name=defaultTab][value="${defaultTab}"]`);
   if (input) input.checked = true;
 });
