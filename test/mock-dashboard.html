@@ -6,7 +6,7 @@
   <meta name="config:inaturalist_api_url" content="https://api.inaturalist.org/v1">
   <meta name="inaturalist-api-token" content="FAKE.JWT.TOKEN">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.4.1/css/bootstrap.min.css">
-  <style>body{font-family:Lato,Helvetica,Arial,sans-serif;background:#fff}.dashboard-container{max-width:1170px;margin:30px auto;padding:0 15px}.dashboard-columns{display:flex;gap:30px}.dashboard-main{flex:1}.dashboard-sidebar{width:350px}.dashboard_tab_row{margin-bottom:20px}</style>
+  <style>/* Bootstrap 3 tab rules (the CDN stylesheet may not load in CI) */.tab-content>.tab-pane{display:none}.tab-content>.active{display:block}.btn-group>.btn{float:left}body{font-family:Lato,Helvetica,Arial,sans-serif;background:#fff}.dashboard-container{max-width:1170px;margin:30px auto;padding:0 15px}.dashboard-columns{display:flex;gap:30px}.dashboard-main{flex:1}.dashboard-sidebar{width:350px}.dashboard_tab_row{margin-bottom:20px}</style>
 </head>
 <body>
 <div class="dashboard-container">
@@ -40,7 +40,7 @@
     document.querySelectorAll(".tab-content > div").forEach(function (d) { d.style.display = "none"; });
     document.querySelectorAll(".dashboard_tab_row a").forEach(function (a) { a.classList.remove("active"); });
     tab.classList.add("active");
-    document.querySelector(tab.dataset.targetEl).style.display = "";
+    document.querySelector(tab.dataset.targetEl).style.display = "block"; // jQuery .show() sets block
   }
   document.querySelectorAll(".dashboard_tab_row a").forEach(function (a) {
     a.addEventListener("click", function (e) { e.preventDefault(); loadTab(a.dataset.tab); history.pushState({ type: a.dataset.tab }, "", "/home?tab=" + a.dataset.tab); });

@@ -346,7 +346,8 @@
       title: "Same as opening the speech-bubble menu: marks your unread notifications as read."
     }, "Mark all as read");
 
-    const pane = h("div", { id: `icf-pane-${tab.id}`, class: "tab-pane icf-pane", style: "display:none" },
+    // Not class "tab-pane": Bootstrap hides .tab-pane unless it is also .active.
+    const pane = h("div", { id: `icf-pane-${tab.id}`, class: "icf-pane", style: "display:none" },
       h("div", { class: "icf-toolbar" },
         h("p", { class: "icf-blurb" }, tab.blurb),
         h("div", { class: "icf-actions" },
@@ -485,7 +486,7 @@
     for (const child of tabContent.children) child.style.display = "none";
     tabRow.querySelectorAll("a").forEach(a => a.classList.remove("active"));
     buttons.get(tabId).classList.add("active");
-    state.pane.style.display = "";
+    state.pane.style.display = "block";
     if (push && location.hash !== `#icf-${tabId}`) {
       // null state => iNat's own popstate handler ignores this entry.
       history.pushState(null, "", `${location.pathname}#icf-${tabId}`);
