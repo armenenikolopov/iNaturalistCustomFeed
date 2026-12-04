@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "iNaturalist Custom Feed",
+  "short_name": "iNat Feed",
+  "version": "1.0.0",
+  "description": "Adds notification-style tabs to your iNaturalist dashboard: activity on your observations, on observations you've joined in on, and @mentions.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.inaturalist.org/home*",
+        "https://www.inaturalist.org/",
+        "https://www.inaturalist.org/?*",
+        "https://www.inaturalist.org/users/dashboard*"
+      ],
+      "js": ["src/content.js"],
+      "css": ["src/feed.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": false
+  }
+}

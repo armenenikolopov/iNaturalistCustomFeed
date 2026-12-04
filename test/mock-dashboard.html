@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Minimal stand-in for www.inaturalist.org/home, mirroring app/views/users/dashboard.html.haml -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="config:inaturalist_api_url" content="https://api.inaturalist.org/v1">
+  <meta name="inaturalist-api-token" content="FAKE.JWT.TOKEN">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.4.1/css/bootstrap.min.css">
+  <style>body{font-family:Lato,Helvetica,Arial,sans-serif;background:#fff}.dashboard-container{max-width:1170px;margin:30px auto;padding:0 15px}.dashboard-columns{display:flex;gap:30px}.dashboard-main{flex:1}.dashboard-sidebar{width:350px}.dashboard_tab_row{margin-bottom:20px}</style>
+</head>
+<body>
+<div class="dashboard-container">
+  <h2>armen_e</h2>
+  <div class="dashboard-columns">
+    <div class="dashboard-main">
+      <div class="tabbable">
+        <div class="dashboard_tab_row">
+          <div class="btn-group">
+            <a class="btn btn-default dashboard_tab active" data-tab="updates" data-target-el="#updates" href="#updates">All Updates</a>
+            <a class="btn btn-default dashboard_tab" data-tab="yours" data-target-el="#updates_by_you" href="#updates_by_you">Your Content</a>
+            <a class="btn btn-default dashboard_tab" data-tab="following" data-target-el="#following" href="#following">Following</a>
+            <a class="btn btn-default dashboard_tab" data-tab="comments" data-target-el="#comments" href="#comments">Real Time Discussions</a>
+          </div>
+        </div>
+        <div class="tab-content">
+          <div id="updates" class="tab-pane active" data-tab="updates"><div id="updates_target">letiziaw added 6 observations (native All Updates content)</div></div>
+          <div id="updates_by_you" class="tab-pane" data-tab="yours"><div id="updates_by_you_target">native Your Content</div></div>
+          <div id="following" class="tab-pane" data-tab="following"><div id="following_target">native Following</div></div>
+          <div id="comments" class="tab-pane" data-tab="comments"><div id="comments_target">native Real Time Discussions</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="dashboard-sidebar"><a class="btn btn-default btn-lg btn-block">+ Add Observations</a></div>
+  </div>
+</div>
+<script>
+  // Vanilla re-implementation of DASHBOARD.loadTab from app/assets/javascripts/users/dashboard.js
+  function loadTab(name) {
+    var tab = document.querySelector("a[data-tab='" + name + "']");
+    document.querySelectorAll(".tab-content > div").forEach(function (d) { d.style.display = "none"; });
+    document.querySelectorAll(".dashboard_tab_row a").forEach(function (a) { a.classList.remove("active"); });
+    tab.classList.add("active");
+    document.querySelector(tab.dataset.targetEl).style.display = "";
+  }
+  document.querySelectorAll(".dashboard_tab_row a").forEach(function (a) {
+    a.addEventListener("click", function (e) { e.preventDefault(); loadTab(a.dataset.tab); history.pushState({ type: a.dataset.tab }, "", "/home?tab=" + a.dataset.tab); });
+  });
+  loadTab("updates");
+</script>
+</body>
+</html>

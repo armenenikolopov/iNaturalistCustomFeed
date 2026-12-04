@@ -1,0 +1,11 @@
+{
+  "name": "inaturalist-custom-feed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chrome extension adding notification-style tabs to the iNaturalist dashboard",
+  "scripts": {
+    "test": "node test/smoke.js",
+    "zip": "zip -r inaturalist-custom-feed.zip manifest.json src options icons"
+  },
+  "license": "MIT"
+}

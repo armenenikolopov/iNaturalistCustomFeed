@@ -1,0 +1,106 @@
+// Loads the unpacked extension in Chromium against a mock dashboard + mock API and screenshots each tab.
+// Usage: node test/smoke.js [outDir]
+const path = require("path");
+const fs = require("fs");
+const { chromium } = require("playwright");
+const fx = require("./fixtures");
+
+const root = path.resolve(__dirname, "..");
+const out = path.resolve(process.argv[2] || path.join(root, "test", "out"));
+fs.mkdirSync(out, { recursive: true });
+
+const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,PUT,OPTIONS" };
+const json = body => ({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(body) });
+
+(async () => {
+  const ctx = await chromium.launchPersistentContext("", {
+    headless: true,
+    channel: "chromium", // the headless shell cannot load extensions
+    args: [`--disable-extensions-except=${root}`, `--load-extension=${root}`],
+    viewport: { width: 1200, height: 1300 }
+  });
+  const apiCalls = [];
+  await ctx.route("https://www.inaturalist.org/**", route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/home") return route.fulfill({ status: 200, contentType: "text/html", body: fs.readFileSync(path.join(__dirname, "mock-dashboard.html")) });
+    if (url.pathname === "/users/new_updates.json") { apiCalls.push(url.pathname + url.search); return route.fulfill(json([])); }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await ctx.route("https://api.inaturalist.org/**", route => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const url = new URL(req.url());
+    apiCalls.push(url.pathname + url.search);
+    if (url.pathname === "/v1/observations/updates") {
+      const by = url.searchParams.get("observations_by");
+      let all = by === "owner" ? fx.owner : fx.following;
+      if (url.searchParams.get("viewed") === "false") all = all.filter(u => !u.viewed);
+      const page = +url.searchParams.get("page"), per = +url.searchParams.get("per_page");
+      return route.fulfill(json({ total_results: all.length, page, per_page: per, results: all.slice((page - 1) * per, page * per) }));
+    }
+    if (url.pathname === "/v1/observations") {
+      const ids = url.searchParams.get("id").split(",").map(Number);
+      return route.fulfill(json({ results: fx.observations.filter(o => ids.includes(o.id)) }));
+    }
+    return route.fulfill({ status: 404, headers: cors, body: "{}" });
+  });
+  await ctx.route("https://example.invalid/**", route => route.fulfill({
+    status: 200, contentType: "image/svg+xml",
+    body: `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#9bb86a"/><circle cx="120" cy="120" r="60" fill="#5d7f2a"/></svg>`
+  }));
+
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+
+  await page.goto("https://www.inaturalist.org/home");
+  await page.waitForSelector("#icf-tab-notifications", { timeout: 10000 });
+  const tabs = await page.$$eval(".dashboard_tab_row a", as => as.map(a => a.textContent.trim()));
+  console.log("Tabs:", tabs.join(" | "));
+
+  await page.click("#icf-tab-notifications");
+  await page.waitForSelector("#icf-pane-notifications .icf-item");
+  const notif = await page.$$eval("#icf-pane-notifications .icf-headline", els => els.map(e => e.textContent.replace(/\s+/g, " ").trim()));
+  console.log("\nNotifications tab:\n  " + notif.join("\n  "));
+  console.log("URL:", page.url());
+  const nativeHidden = await page.$eval("#updates", el => getComputedStyle(el).display === "none");
+  console.log("Native pane hidden:", nativeHidden);
+  await page.screenshot({ path: path.join(out, "notifications.png"), fullPage: true });
+
+  await page.click("#icf-tab-mine-mentions");
+  await page.waitForSelector("#icf-pane-mine-mentions .icf-item");
+  const mm = await page.$$eval("#icf-pane-mine-mentions .icf-headline", els => els.map(e => e.textContent.replace(/\s+/g, " ").trim()));
+  console.log("\nMine + Mentions tab:\n  " + mm.join("\n  "));
+  await page.screenshot({ path: path.join(out, "mine-mentions.png"), fullPage: true });
+
+  // Native tab still works and hides ours.
+  await page.click("a[data-tab=following]");
+  const oursHidden = await page.$eval("#icf-pane-mine-mentions", el => getComputedStyle(el).display === "none");
+  const followingShown = await page.$eval("#following", el => getComputedStyle(el).display !== "none");
+  console.log("\nAfter clicking native Following -> ours hidden:", oursHidden, "following shown:", followingShown);
+
+  // Back button returns to our tab.
+  await page.goBack();
+  await page.waitForTimeout(300);
+  const backOk = await page.$eval("#icf-pane-mine-mentions", el => getComputedStyle(el).display !== "none");
+  console.log("Back button restores Mine + Mentions:", backOk);
+
+  // Unread-only toggle and mark-as-read.
+  await page.click("#icf-tab-notifications");
+  await page.check("#icf-unread-notifications");
+  await page.waitForFunction(() => document.querySelectorAll("#icf-pane-notifications .icf-item").length === 2);
+  console.log("Unread-only shows", await page.$$eval("#icf-pane-notifications .icf-item", e => e.length), "items");
+  await page.click("#icf-pane-notifications .icf-actions button:nth-of-type(1)");
+  await page.waitForFunction(() => !document.querySelector(".icf-unread"));
+  console.log("Mark all as read cleared unread styling: true");
+
+  const moreVisible = await page.$eval("#icf-pane-notifications .icf-more", b => getComputedStyle(b).display !== "none");
+  console.log("Load more hidden when everything is loaded:", !moreVisible);
+  console.log("\nAPI calls:\n  " + apiCalls.join("\n  "));
+  console.log("\nPage errors:", errors.length ? errors : "none");
+  await ctx.close();
+  const ok = !moreVisible && nativeHidden && oursHidden && followingShown && backOk && !errors.length && notif.length === 6 && mm.length === 4;
+  console.log(ok ? "\nPASS" : "\nFAIL");
+  process.exit(ok ? 0 : 1);
+})().catch(e => { console.error(e); process.exit(1); });
